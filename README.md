@@ -1,6 +1,6 @@
 # Glamzry — True Liquid Glass
 
-A modern, offline-first Android Gallery app crafted in **Kotlin** and **Jetpack Compose**, inspired by [GorillaGallery](https://github.com/RiderX9/GorillaGallery) and powered by [Kyant0's Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0) with custom AGSL RuntimeShaders.
+A refined, 100% private, offline-first Android Gallery app crafted in **Kotlin** and **Jetpack Compose** with a bespoke Liquid Glass interface. All media stays strictly on your device — zero ads, zero accounts, zero cloud uploads.
 
 ## App Details
 - **Application Name**: Glamzry
@@ -45,6 +45,6 @@ Or pass `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` as
 ## Building Automatically via GitHub Actions
 Push this folder to a GitHub repository. The included `.github/workflows/build-apk.yml` workflow will compile and publish both `lumina-gallery-debug-apk` and `lumina-gallery-release-apk` as downloadable artifacts.
 
-## Open-Source Attribution
-- Visual inspiration: [RiderX9/GorillaGallery](https://github.com/RiderX9/GorillaGallery)
-- Liquid Glass backdrop engine: [Kyant0/AndroidLiquidGlass (Backdrop)](https://github.com/Kyant0/AndroidLiquidGlass) — Apache License 2.0
+## Privacy Guarantee
+- **100% On-Device**: Zero internet permission, zero analytics, zero cloud uploads.
+- **No Accounts, No Ads**: Your photos and videos stay strictly on your device.

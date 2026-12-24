@@ -1,10 +1,12 @@
 package com.lumina.liquidgallery.core.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -20,7 +22,7 @@ private val ObsidianDarkScheme = darkColorScheme(
     surfaceVariant = Color(0xFF1A1F2B),
     onBackground = Color(0xFFF3F6FC),
     onSurface = Color(0xFFF3F6FC),
-    onSurfaceVariant = Color(0xFF9EA7B8)
+    onSurfaceVariant = Color(0xFFAEB7C7)
 )
 
 private val AmoledDarkScheme = ObsidianDarkScheme.copy(
@@ -38,7 +40,7 @@ private val CrystalLightScheme = lightColorScheme(
     surfaceVariant = Color(0xFFE7ECF4),
     onBackground = Color(0xFF0E121B),
     onSurface = Color(0xFF0E121B),
-    onSurfaceVariant = Color(0xFF5A6577)
+    onSurfaceVariant = Color(0xFF4B5565)
 )
 
 private val LuminaTypography = Typography(
@@ -86,7 +88,10 @@ fun LuminaTheme(
 
     MaterialTheme(
         colorScheme = scheme,
-        typography = LuminaTypography,
-        content = content
-    )
+        typography = LuminaTypography
+    ) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
+            content()
+        }
+    }
 }

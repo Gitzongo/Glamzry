@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +56,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumina.liquidgallery.core.common.GraphicsProfile
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -61,11 +68,12 @@ enum class GalleryTab(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Floating pill-shaped True Liquid Glass bottom navigation bar with:
+ * Floating pill-shaped Liquid Glass bottom navigation bar with:
  * - Translucent Backdrop refraction & blur
- * - Spring-driven sliding lens indicator
- * - Velocity-aware horizontal stretch deformation during movement
- * - Luminous top rim highlight & faint rainbow dispersion edge
+ * - Tap OR hold-and-drag sliding lens indicator
+ * - Bouncy spring settle + elastic horizontal stretch while sliding
+ * - Haptic ticks when crossing tab boundaries
+ * - Luminous top rim highlight & subtle prismatic dispersion edge
  */
 @Composable
 fun LiquidGlassNavBar(
@@ -78,27 +86,36 @@ fun LiquidGlassNavBar(
     val isDark = LocalGlassDarkTheme.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     val tabs = GalleryTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
 
     val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
-    LaunchedEffect(selectedIndex, profile) {
-        val spec = when (profile) {
+    var isDragging by remember { mutableStateOf(false) }
+    var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
+
+    val bouncySpec = remember(profile) {
+        when (profile) {
             GraphicsProfile.HIGH_QUALITY -> spring<Float>(
-                dampingRatio = 0.72f,
+                dampingRatio = 0.56f,
                 stiffness = Spring.StiffnessMediumLow
             )
             GraphicsProfile.BALANCED -> spring<Float>(
-                dampingRatio = 0.80f,
+                dampingRatio = 0.62f,
                 stiffness = Spring.StiffnessMedium
             )
             GraphicsProfile.BATTERY_SAVER -> spring<Float>(
-                dampingRatio = 1.0f,
-                stiffness = Spring.StiffnessHigh
+                dampingRatio = 0.85f,
+                stiffness = Spring.StiffnessMedium
             )
         }
-        animatedIndex.animateTo(selectedIndex.toFloat(), spec)
+    }
+
+    LaunchedEffect(selectedIndex, isDragging) {
+        if (!isDragging) {
+            animatedIndex.animateTo(selectedIndex.toFloat(), bouncySpec)
+        }
     }
 
     val pillShape = RoundedCornerShape(36.dp)
@@ -126,36 +143,85 @@ fun LiquidGlassNavBar(
             )
             .padding(5.dp)
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(tabs.size, hapticsEnabled) {
+                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                    val slotPx = widthPx / tabs.size
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            isDragging = true
+                            val startIndex = ((startOffset.x / slotPx) - 0.5f)
+                                .coerceIn(0f, (tabs.size - 1).toFloat())
+                            lastHapticTab = startIndex.roundToInt().coerceIn(0, tabs.lastIndex)
+                            scope.launch { animatedIndex.snapTo(startIndex) }
+                        },
+                        onDragEnd = {
+                            val targetIdx = animatedIndex.value.roundToInt().coerceIn(0, tabs.lastIndex)
+                            isDragging = false
+                            if (hapticsEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onTabSelected(tabs[targetIdx])
+                            scope.launch {
+                                animatedIndex.animateTo(targetIdx.toFloat(), bouncySpec)
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch {
+                                animatedIndex.animateTo(selectedIndex.toFloat(), bouncySpec)
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (animatedIndex.value + (dragAmount / slotPx))
+                                .coerceIn(0f, (tabs.size - 1).toFloat())
+                            val hoverIdx = next.roundToInt().coerceIn(0, tabs.lastIndex)
+                            if (hoverIdx != lastHapticTab) {
+                                lastHapticTab = hoverIdx
+                                if (hapticsEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                            scope.launch { animatedIndex.snapTo(next) }
+                        }
+                    )
+                }
+        ) {
             val tabCount = tabs.size
             val totalWidthPx = with(density) { maxWidth.toPx() }
             val slotWidth = maxWidth / tabCount
             val slotWidthPx = totalWidthPx / tabCount
 
             val currentPos = animatedIndex.value
-            val velocityFactor = (abs(animatedIndex.velocity) * 0.032f).coerceIn(0f, 0.22f)
+            val hoverIndex = currentPos.roundToInt().coerceIn(0, tabs.lastIndex)
+            val velocityStretch = (abs(animatedIndex.velocity) * 0.036f).coerceIn(0f, 0.24f)
+            val dragStretch = if (isDragging) 0.10f else 0f
+            val totalStretch = (velocityStretch + dragStretch).coerceIn(0f, 0.26f)
             val lensShape = RoundedCornerShape(31.dp)
 
             val lensRimBrush = remember(isDark, profile) {
                 Brush.linearGradient(
                     colors = if (profile == GraphicsProfile.HIGH_QUALITY) {
                         listOf(
-                            Color.White.copy(alpha = if (isDark) 0.62f else 0.90f),
-                            Color(0xFF81D4FA).copy(alpha = 0.35f),
-                            Color(0xFFCE93D8).copy(alpha = 0.28f),
-                            Color(0xFFFFE082).copy(alpha = 0.24f),
-                            Color.White.copy(alpha = if (isDark) 0.42f else 0.72f)
+                            Color.White.copy(alpha = if (isDark) 0.65f else 0.92f),
+                            Color(0xFF81D4FA).copy(alpha = 0.38f),
+                            Color(0xFFCE93D8).copy(alpha = 0.30f),
+                            Color(0xFFFFE082).copy(alpha = 0.26f),
+                            Color.White.copy(alpha = if (isDark) 0.45f else 0.74f)
                         )
                     } else {
                         listOf(
-                            Color.White.copy(alpha = if (isDark) 0.42f else 0.76f),
-                            Color.White.copy(alpha = if (isDark) 0.14f else 0.32f)
+                            Color.White.copy(alpha = if (isDark) 0.45f else 0.78f),
+                            Color.White.copy(alpha = if (isDark) 0.16f else 0.34f)
                         )
                     }
                 )
             }
 
-            // Sliding active lens capsule with subtle horizontal stretch during motion
+            // Sliding bouncy active lens capsule
             Box(
                 modifier = Modifier
                     .offset {
@@ -165,8 +231,8 @@ fun LiquidGlassNavBar(
                     .fillMaxHeight()
                     .graphicsLayer {
                         if (profile != GraphicsProfile.BATTERY_SAVER) {
-                            scaleX = 1f + velocityFactor
-                            scaleY = 1f - (velocityFactor * 0.22f)
+                            scaleX = 1f + totalStretch
+                            scaleY = 1f + (if (isDragging) 0.06f else -velocityStretch * 0.20f)
                         }
                     }
                     .clip(lensShape)
@@ -174,13 +240,13 @@ fun LiquidGlassNavBar(
                         Brush.verticalGradient(
                             colors = if (isDark) {
                                 listOf(
-                                    Color.White.copy(alpha = 0.24f),
-                                    Color.White.copy(alpha = 0.10f)
+                                    Color.White.copy(alpha = if (isDragging) 0.30f else 0.24f),
+                                    Color.White.copy(alpha = if (isDragging) 0.14f else 0.10f)
                                 )
                             } else {
                                 listOf(
-                                    Color.White.copy(alpha = 0.82f),
-                                    Color.White.copy(alpha = 0.50f)
+                                    Color.White.copy(alpha = 0.86f),
+                                    Color.White.copy(alpha = 0.54f)
                                 )
                             }
                         )
@@ -194,19 +260,19 @@ fun LiquidGlassNavBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                tabs.forEach { tab ->
-                    val isSelected = tab == selectedTab
+                tabs.forEachIndexed { idx, tab ->
+                    val isHighlighted = if (isDragging) idx == hoverIndex else tab == selectedTab
                     val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.08f else 0.96f,
-                        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+                        targetValue = if (isHighlighted) 1.12f else 0.95f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
                         label = "tabScale"
                     )
                     val tint by animateColorAsState(
                         targetValue = when {
-                            isSelected && isDark -> Color.White
-                            isSelected && !isDark -> Color(0xFF0A0D14)
-                            isDark -> Color.White.copy(alpha = 0.62f)
-                            else -> Color(0xFF1F2430).copy(alpha = 0.58f)
+                            isHighlighted && isDark -> Color.White
+                            isHighlighted && !isDark -> Color(0xFF0A0D14)
+                            isDark -> Color.White.copy(alpha = 0.68f)
+                            else -> Color(0xFF1F2430).copy(alpha = 0.62f)
                         },
                         label = "tabTint"
                     )
@@ -243,7 +309,7 @@ fun LiquidGlassNavBar(
                             text = tab.label,
                             color = tint,
                             fontSize = 10.5.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             modifier = Modifier.padding(top = 2.dp)
                         )

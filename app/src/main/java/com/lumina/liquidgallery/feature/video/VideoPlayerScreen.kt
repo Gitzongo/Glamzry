@@ -1,5 +1,9 @@
 package com.lumina.liquidgallery.feature.video
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioManager
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -8,14 +12,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
@@ -50,10 +58,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -66,6 +78,18 @@ import com.lumina.liquidgallery.core.common.Formatters
 import com.lumina.liquidgallery.core.common.MediaItem
 import com.lumina.liquidgallery.core.glass.liquidGlassSurface
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+private enum class GestureHudType { NONE, BRIGHTNESS, VOLUME }
+
+private fun Context.findActivity(): Activity? {
+    var ctx = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
 
 @Composable
 fun VideoPlayerScreen(
@@ -75,6 +99,9 @@ fun VideoPlayerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    val activity = remember(context) { context.findActivity() }
 
     var isPlaying by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
@@ -84,6 +111,18 @@ fun VideoPlayerScreen(
     var durationMs by remember { mutableLongStateOf(media.durationMs.coerceAtLeast(0L)) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
+
+    // Vertical slide gesture state (left = brightness, right = volume)
+    var playerSize by remember { mutableStateOf(IntSize.Zero) }
+    var activeHud by remember { mutableStateOf(GestureHudType.NONE) }
+    var brightnessLevel by remember {
+        val current = activity?.window?.attributes?.screenBrightness ?: -1f
+        mutableFloatStateOf(if (current in 0f..1f) current else 0.5f)
+    }
+    var volumeLevel by remember {
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        mutableFloatStateOf((cur.toFloat() / maxVolume).coerceIn(0f, 1f))
+    }
 
     val exoPlayer = remember(media.contentUri) {
         ExoPlayer.Builder(context).build().apply {
@@ -144,6 +183,53 @@ fun VideoPlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .onSizeChanged { playerSize = it }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { startOffset ->
+                        val width = playerSize.width.coerceAtLeast(1)
+                        activeHud = when {
+                            startOffset.x < width * 0.45f -> {
+                                val current = activity?.window?.attributes?.screenBrightness ?: -1f
+                                if (current in 0f..1f) brightnessLevel = current
+                                GestureHudType.BRIGHTNESS
+                            }
+                            startOffset.x > width * 0.55f -> {
+                                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                volumeLevel = (cur.toFloat() / maxVolume).coerceIn(0f, 1f)
+                                GestureHudType.VOLUME
+                            }
+                            else -> GestureHudType.NONE
+                        }
+                    },
+                    onDragEnd = { activeHud = GestureHudType.NONE },
+                    onDragCancel = { activeHud = GestureHudType.NONE },
+                    onVerticalDrag = { change, dragAmount ->
+                        val h = playerSize.height.coerceAtLeast(1).toFloat()
+                        val delta = -dragAmount / (h * 0.65f)
+                        when (activeHud) {
+                            GestureHudType.BRIGHTNESS -> {
+                                change.consume()
+                                brightnessLevel = (brightnessLevel + delta).coerceIn(0.02f, 1f)
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    lp.screenBrightness = brightnessLevel
+                                    win.attributes = lp
+                                }
+                            }
+                            GestureHudType.VOLUME -> {
+                                change.consume()
+                                volumeLevel = (volumeLevel + delta).coerceIn(0f, 1f)
+                                val targetStep = (volumeLevel * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetStep, 0)
+                                isMuted = targetStep == 0
+                                exoPlayer.volume = if (isMuted) 0f else 1f
+                            }
+                            GestureHudType.NONE -> Unit
+                        }
+                    }
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -165,6 +251,70 @@ fun VideoPlayerScreen(
             update = { it.player = exoPlayer },
             modifier = Modifier.fillMaxSize()
         )
+
+        // Liquid Glass gesture HUD (Brightness on left, Volume on right)
+        AnimatedVisibility(
+            visible = activeHud != GestureHudType.NONE,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(
+                    if (activeHud == GestureHudType.BRIGHTNESS) Alignment.CenterStart
+                    else Alignment.CenterEnd
+                )
+                .padding(horizontal = 28.dp)
+        ) {
+            val isBrightness = activeHud == GestureHudType.BRIGHTNESS
+            val level = if (isBrightness) brightnessLevel else volumeLevel
+            Column(
+                modifier = Modifier
+                    .width(58.dp)
+                    .height(190.dp)
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(30.dp),
+                        isDark = true,
+                        blurRadius = 22.dp,
+                        cornerRadiusDp = 30.dp
+                    )
+                    .padding(vertical = 14.dp, horizontal = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Icon(
+                    imageVector = when {
+                        isBrightness -> Icons.Rounded.Brightness6
+                        level <= 0.01f -> Icons.AutoMirrored.Rounded.VolumeOff
+                        else -> Icons.AutoMirrored.Rounded.VolumeUp
+                    },
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .weight(1f)
+                        .padding(vertical = 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.25f)),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(level.coerceIn(0f, 1f))
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF7CD4FD))
+                    )
+                }
+                Text(
+                    text = "${(level * 100).roundToInt()}%",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         // Top floating Liquid Glass bar
         AnimatedVisibility(
