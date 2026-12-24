@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         CustomAlbumItemEntity::class
     ],
     version = 1,
-    exportSchema = true
+    exportSchema = false
 )
 abstract class GalleryDatabase : RoomDatabase() {
     abstract fun galleryDao(): GalleryDao
