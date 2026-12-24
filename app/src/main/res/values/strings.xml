@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Glamzry</string>
+    <string name="tab_photos">Photos</string>
+    <string name="tab_albums">Albums</string>
+    <string name="tab_favorites">Favorites</string>
+    <string name="tab_search">Search</string>
+    <string name="permission_title">Access Your Library</string>
+    <string name="permission_body">Glamzry displays photos and videos stored directly on your device. Everything stays 100% private and offline.</string>
+    <string name="permission_grant">Allow Access</string>
+    <string name="permission_settings">Open Settings</string>
+    <string name="permission_partial_banner">Showing selected photos only</string>
+    <string name="permission_manage">Manage</string>
+</resources>
