@@ -12,18 +12,48 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 8.11.1
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.13'
 
       - name: Build Debug & Release APKs
-        run: gradle assembleDebug assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Report error summary
+        if: failure()
+        run: |
+          {
+            echo "### Gradle Build Failure Summary"
+            echo '```'
+            grep -nE "^e: |FAILURE:|What went wrong:|Could not |ERROR:|Exception|Caused by:|Execution failed" build.log | head -n 40 || true
+            echo "--- LAST 80 LINES ---"
+            tail -n 80 build.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Emit top error lines as check-run annotations so they are readable via GitHub API
+          MSG="$(grep -E "^e: |FAILURE:|What went wrong:|Could not |Execution failed|Caused by:" build.log | head -n 10 | tr '\n' ' ' | sed 's/"/'"'"'/g' | cut -c1-1200)"
+          if [ -n "$MSG" ]; then
+            echo "::error title=Gradle Build Error::$MSG"
+          fi
+          TAIL="$(tail -n 20 build.log | tr '\n' ' ' | sed 's/"/'"'"'/g' | cut -c1-1200)"
+          if [ -n "$TAIL" ]; then
+            echo "::warning title=Build Log Tail::$TAIL"
+          fi
+
+      - name: Upload Build Log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
