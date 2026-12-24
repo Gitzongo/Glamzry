@@ -148,7 +148,10 @@ fun PhotoViewerScreen(
     ) {
         HorizontalPager(
             state = pagerState,
-            key = { index -> items[index].id },
+            key = { index ->
+                val item = items[index]
+                "${if (item.isVideo) "v" else "i"}_${item.id}"
+            },
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val media = items[page]

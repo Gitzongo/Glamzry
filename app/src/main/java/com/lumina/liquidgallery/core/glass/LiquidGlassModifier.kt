@@ -88,37 +88,37 @@ fun Modifier.liquidGlassSurface(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val baseModifier = if (useBackdrop && shape is CornerBasedShape) {
-        val blurPx = with(density) { blurRadius.toPx() }
-        val refHeightPx = with(density) { refractionHeight.toPx() }
-        val refAmountPx = with(density) { refractionAmount.toPx() }
-        Modifier.drawBackdrop(
-            backdrop = backdrop!!,
-            shape = { shape },
-            effects = {
-                if (activeProfile == GraphicsProfile.HIGH_QUALITY) {
-                    vibrancy()
-                    colorControls(brightness = if (dark) -0.02f else 0.04f, contrast = 1.06f, saturation = 1.45f)
-                    blur(blurPx)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        lens(
-                            refractionHeight = refHeightPx,
-                            refractionAmount = refAmountPx,
-                            chromaticAberration = chromaticAberration
-                        )
+        val blurPx = with(density) { blurRadius.toPx() }.coerceIn(0f, 80f)
+        val refHeightPx = with(density) { refractionHeight.toPx() }.coerceAtLeast(1f)
+        val refAmountPx = with(density) { refractionAmount.toPx() }.coerceAtLeast(0f)
+        Modifier
+            .drawBackdrop(
+                backdrop = backdrop!!,
+                shape = { shape },
+                effects = {
+                    if (activeProfile == GraphicsProfile.HIGH_QUALITY) {
+                        vibrancy()
+                        colorControls(brightness = if (dark) -0.02f else 0.04f, contrast = 1.06f, saturation = 1.45f)
+                        if (blurPx > 0.5f) blur(blurPx)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refAmountPx > 0.5f) {
+                            lens(
+                                refractionHeight = refHeightPx,
+                                refractionAmount = refAmountPx,
+                                chromaticAberration = chromaticAberration
+                            )
+                        }
+                    } else {
+                        colorControls(saturation = 1.25f)
+                        if (blurPx > 0.5f) blur(blurPx * 0.75f)
                     }
-                } else {
-                    colorControls(saturation = 1.25f)
-                    blur(blurPx * 0.75f)
                 }
-            },
-            onDrawSurface = {
-                drawRect(effectiveTint)
-            }
-        )
+            )
+            .clip(shape)
+            .background(effectiveTint, shape)
     } else {
         Modifier
             .clip(shape)
-            .background(effectiveTint)
+            .background(effectiveTint, shape)
     }
 
     val rimBrush = remember(dark, activeProfile) {

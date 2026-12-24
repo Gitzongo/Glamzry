@@ -207,7 +207,7 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                items(items = results, key = { "search_${it.id}" }) { media ->
+                items(items = results, key = { "search_${if (it.isVideo) "v" else "i"}_${it.id}" }) { media ->
                     val request = remember(media.contentUri) {
                         ImageRequest.Builder(context)
                             .data(media.contentUri)

@@ -155,7 +155,8 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
             LocalGlassDarkTheme provides isDark,
             LocalGlassTranslucency provides settings.glassTranslucency,
             LocalIconScale provides settings.iconScale,
-            LocalBackdrop provides backdrop
+            // Default to null inside normal content so no child can recursively sample its ancestor LayerBackdrop
+            LocalBackdrop provides null
         ) {
             Box(
                 modifier = Modifier
@@ -172,7 +173,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                         }
                     )
                 } else {
-                    // Background content layer sampled by Liquid Glass chrome
+                    // Background content layer sampled by floating Liquid Glass chrome OUTSIDE this Box
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -283,21 +284,23 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                         }
                     }
 
-                    // Floating True Liquid Glass Bottom Navigation Bar
+                    // Floating True Liquid Glass Bottom Navigation Bar (sibling outside layerBackdrop)
                     if (overlayRoute == OverlayRoute.None || overlayRoute is OverlayRoute.AlbumDetail) {
-                        LiquidGlassNavBar(
-                            selectedTab = selectedTab,
-                            onTabSelected = { tab ->
-                                viewModel.clearSelection()
-                                overlayRoute = OverlayRoute.None
-                                selectedTab = tab
-                            },
-                            hapticsEnabled = settings.hapticsEnabled,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = 14.dp)
-                        )
+                        CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                            LiquidGlassNavBar(
+                                selectedTab = selectedTab,
+                                onTabSelected = { tab ->
+                                    viewModel.clearSelection()
+                                    overlayRoute = OverlayRoute.None
+                                    selectedTab = tab
+                                },
+                                hapticsEnabled = settings.hapticsEnabled,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 14.dp)
+                            )
+                        }
                     }
 
                     // Full-screen overlays

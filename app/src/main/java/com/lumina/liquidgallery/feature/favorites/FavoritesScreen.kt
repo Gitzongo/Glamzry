@@ -72,7 +72,7 @@ fun FavoritesScreen(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                items(items = favorites, key = { "fav_${it.id}" }) { media ->
+                items(items = favorites, key = { "fav_${if (it.isVideo) "v" else "i"}_${it.id}" }) { media ->
                     val request = remember(media.contentUri) {
                         ImageRequest.Builder(context)
                             .data(media.contentUri)

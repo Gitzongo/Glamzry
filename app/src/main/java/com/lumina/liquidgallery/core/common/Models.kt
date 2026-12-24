@@ -117,6 +117,6 @@ sealed interface TimelineEntry {
     @Immutable
     data class Item(
         val media: MediaItem,
-        override val stableKey: String = "media_${media.id}"
+        override val stableKey: String = "${if (media.isVideo) "vid" else "img"}_${media.id}"
     ) : TimelineEntry
 }
