@@ -39,7 +39,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           # Emit top error lines as check-run annotations so they are readable via GitHub API
-          MSG="$(grep -E "^e: |FAILURE:|What went wrong:|Could not |Execution failed|Caused by:" build.log | head -n 10 | tr '\n' ' ' | sed 's/"/'"'"'/g' | cut -c1-1200)"
+          MSG="$(grep -E "^e: |FAILURE:|What went wrong:|Could not |Execution failed|Caused by:|Dependency '|requires libraries|minCompileSdk|AGP " build.log | head -n 14 | tr '\n' ' ' | sed 's/"/'"'"'/g' | cut -c1-1400)"
           if [ -n "$MSG" ]; then
             echo "::error title=Gradle Build Error::$MSG"
           fi
