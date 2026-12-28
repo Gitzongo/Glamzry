@@ -24,8 +24,8 @@ android {
         applicationId = "com.lumina.liquidgallery"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -146,9 +146,13 @@ dependencies {
     // Palette API (cinematic viewer backgrounds)
     implementation(libs.androidx.palette.ktx)
 
-    // Liquid Glass rendering (Kyant0 Backdrop + Haze fallback)
+    // Liquid Glass rendering (Backdrop + Haze fallback)
     implementation(libs.kyant.backdrop)
     implementation(libs.chrisbanes.haze)
+
+    // Biometric Vault & Full EXIF metadata
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

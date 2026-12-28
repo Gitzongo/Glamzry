@@ -13,14 +13,18 @@ import com.lumina.liquidgallery.core.common.SortBy
 import com.lumina.liquidgallery.core.common.SortOrder
 import com.lumina.liquidgallery.core.common.ThemeMode
 import com.lumina.liquidgallery.core.common.TimelineEntry
+import com.lumina.liquidgallery.core.common.UiStyle
 import com.lumina.liquidgallery.core.common.UserSettings
+import com.lumina.liquidgallery.core.common.VaultItem
 import com.lumina.liquidgallery.core.media.MediaPermissions
 import com.lumina.liquidgallery.feature.settings.LibraryStats
+import com.lumina.liquidgallery.feature.vault.VaultManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +46,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _favoriteIds = MutableStateFlow<Set<Long>>(emptySet())
 
     val albums: StateFlow<List<AlbumItem>> = repository.observeAlbums()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val vaultItems: StateFlow<List<VaultItem>> = app.database.galleryDao().observeVaultItems()
+        .map { list ->
+            list.map {
+                VaultItem(
+                    id = it.id,
+                    originalName = it.originalName,
+                    mimeType = it.mimeType,
+                    isVideo = it.isVideo,
+                    filePath = it.filePath,
+                    sizeBytes = it.sizeBytes,
+                    addedAtMs = it.addedAtMs
+                )
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -200,6 +220,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsStore.setThemeMode(mode) }
+    }
+
+    fun setUiStyle(style: UiStyle) {
+        viewModelScope.launch { settingsStore.setUiStyle(style) }
+    }
+
+    suspend fun copyToVault(item: MediaItem): Boolean =
+        VaultManager.copyIntoVault(app, app.database.galleryDao(), item)
+
+    fun restoreFromVault(item: VaultItem) {
+        viewModelScope.launch {
+            if (VaultManager.restoreFromVault(app, app.database.galleryDao(), item)) {
+                reloadMedia()
+            }
+        }
+    }
+
+    fun deleteVaultItem(item: VaultItem) {
+        viewModelScope.launch {
+            VaultManager.deletePermanently(app.database.galleryDao(), item)
+        }
     }
 
     fun setFontScale(scale: Float) {

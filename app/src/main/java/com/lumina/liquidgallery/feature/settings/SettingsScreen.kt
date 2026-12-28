@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -35,6 +36,7 @@ import com.lumina.liquidgallery.core.common.Formatters
 import com.lumina.liquidgallery.core.common.GraphicsMode
 import com.lumina.liquidgallery.core.common.GraphicsProfile
 import com.lumina.liquidgallery.core.common.ThemeMode
+import com.lumina.liquidgallery.core.common.UiStyle
 import com.lumina.liquidgallery.core.common.UserSettings
 import com.lumina.liquidgallery.core.glass.liquidGlassSurface
 import com.lumina.liquidgallery.core.performance.DeviceGraphicsCapabilities
@@ -53,9 +55,11 @@ fun SettingsScreen(
     activeProfile: GraphicsProfile,
     capabilities: DeviceGraphicsCapabilities,
     stats: LibraryStats,
+    vaultCount: Int,
     onBack: () -> Unit,
     onGraphicsModeChange: (GraphicsMode) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onUiStyleChange: (UiStyle) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onIconScaleChange: (Float) -> Unit,
     onGlassTranslucencyChange: (Float) -> Unit,
@@ -63,6 +67,7 @@ fun SettingsScreen(
     onHapticsToggle: (Boolean) -> Unit,
     onVideoDurationToggle: (Boolean) -> Unit,
     onOpenLargeFiles: () -> Unit,
+    onOpenVault: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -90,11 +95,41 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Glamzry · v1.0.0",
+                    text = "Glamzry · v1.1.0",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        // Visual Style Switcher (Liquid Glass / Material Expressive / Minimalistic)
+        SettingsCard(title = "Interface Style") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                UiStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = settings.uiStyle == style,
+                        onClick = { onUiStyleChange(style) },
+                        label = {
+                            Text(
+                                text = when (style) {
+                                    UiStyle.LIQUID_GLASS -> "Glass"
+                                    UiStyle.MATERIAL_EXPRESSIVE -> "Expressive"
+                                    UiStyle.MINIMALISTIC -> "Minimal"
+                                },
+                                maxLines = 1
+                            )
+                        }
+                    )
+                }
+            }
+            Text(
+                text = "Active: ${settings.uiStyle.label}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         // Liquid Glass tuning card
@@ -230,8 +265,41 @@ fun SettingsScreen(
             )
         }
 
-        // Swiss Army Knife: Storage & Duplicates Analyzer
+        // Swiss Army Knife: Private Vault, Storage & Duplicates Analyzer
         SettingsCard(title = "Swiss Army Knife · Library Tools") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column {
+                        Text(
+                            text = "Private Vault",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "$vaultCount hidden items · Biometric lock",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Button(
+                    onClick = onOpenVault,
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text("Open")
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

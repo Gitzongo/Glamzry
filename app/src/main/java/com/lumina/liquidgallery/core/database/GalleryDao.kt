@@ -49,4 +49,13 @@ interface GalleryDao {
 
     @Query("SELECT * FROM custom_album_items ORDER BY added_at_ms DESC")
     fun observeAllCustomAlbumItems(): Flow<List<CustomAlbumItemEntity>>
+
+    @Query("SELECT * FROM vault_items ORDER BY added_at_ms DESC")
+    fun observeVaultItems(): Flow<List<VaultEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVaultItem(item: VaultEntity): Long
+
+    @Query("DELETE FROM vault_items WHERE id = :id")
+    suspend fun deleteVaultItem(id: Long)
 }

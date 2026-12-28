@@ -37,18 +37,20 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.lumina.liquidgallery.core.common.GraphicsProfile
+import com.lumina.liquidgallery.core.common.UiStyle
 
 val LocalGraphicsProfile = compositionLocalOf { GraphicsProfile.BALANCED }
 val LocalBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 val LocalGlassDarkTheme = compositionLocalOf { true }
 val LocalGlassTranslucency = compositionLocalOf { 0.55f }
 val LocalIconScale = compositionLocalOf { 1.0f }
+val LocalUiStyle = compositionLocalOf { UiStyle.LIQUID_GLASS }
 
 /**
- * Applies True Liquid Glass rendering using Kyant0's Backdrop library where supported,
- * plus specular edge highlights, soft internal shadows, and subtle prismatic rainbow rims.
- *
- * Gracefully falls back on older APIs, Battery Saver mode, or shader failure.
+ * Adaptive surface modifier supporting three distinct visual styles:
+ * - [UiStyle.LIQUID_GLASS]: live Backdrop refraction/blur, specular rim highlights, inner shadow
+ * - [UiStyle.MATERIAL_EXPRESSIVE]: bold tonal containers with subtle accent border
+ * - [UiStyle.MINIMALISTIC]: clean flat surface with crisp hairline border and zero blur
  */
 fun Modifier.liquidGlassSurface(
     shape: Shape = RoundedCornerShape(32.dp),
@@ -64,10 +66,35 @@ fun Modifier.liquidGlassSurface(
     val activeProfile = profile ?: LocalGraphicsProfile.current
     val dark = isDark ?: LocalGlassDarkTheme.current
     val translucency = LocalGlassTranslucency.current
+    val uiStyle = LocalUiStyle.current
     val backdrop = LocalBackdrop.current
     val density = LocalDensity.current
 
-    // Higher translucency -> more see-through (lower tint alpha)
+    // Minimalistic: clean flat matte surface with crisp hairline border
+    if (uiStyle == UiStyle.MINIMALISTIC) {
+        val flatBg = tintColor ?: if (dark) Color(0xFF121419) else Color(0xFFFFFFFF)
+        val hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+        return@composed this
+            .clip(shape)
+            .background(flatBg, shape)
+            .border(width = 0.75.dp, color = hairline, shape = shape)
+    }
+
+    // Material Expressive: rich tonal surface with crisp accent-tinted border
+    if (uiStyle == UiStyle.MATERIAL_EXPRESSIVE) {
+        val tonalBg = tintColor ?: if (dark) Color(0xFF1C2333) else Color(0xFFE7EFFA)
+        val accentStroke = if (dark) {
+            Color(0xFF7CD4FD).copy(alpha = 0.28f)
+        } else {
+            Color(0xFF0284C7).copy(alpha = 0.24f)
+        }
+        return@composed this
+            .clip(shape)
+            .background(tonalBg, shape)
+            .border(width = 1.2.dp, color = accentStroke, shape = shape)
+    }
+
+    // Liquid Glass: full optical Backdrop blur/refraction + specular rim highlights
     val opacityScale = (1.15f - translucency).coerceIn(0.18f, 0.92f)
     val effectiveTint = tintColor ?: if (dark) {
         Color(0xFF141720).copy(alpha = (when (activeProfile) {

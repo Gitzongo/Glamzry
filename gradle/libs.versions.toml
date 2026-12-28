@@ -22,6 +22,10 @@ palette = "1.0.0"
 backdrop = "1.0.6"
 haze = "1.6.10"
 
+# Swiss Army Knife features (API 26-36 compatible)
+biometric = "1.1.0"
+exifinterface = "1.3.7"
+
 # Optional testing
 junit = "4.13.2"
 androidxJunit = "1.2.1"
@@ -66,6 +70,10 @@ androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", versi
 # Primary Liquid Glass (Kyant0 Backdrop) and Haze fallback
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 chrisbanes-haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+
+# Biometric Vault & EXIF metadata
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }

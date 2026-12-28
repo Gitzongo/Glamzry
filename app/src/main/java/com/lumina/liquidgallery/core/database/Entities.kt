@@ -38,3 +38,21 @@ data class CustomAlbumItemEntity(
     @ColumnInfo(name = "added_at_ms")
     val addedAtMs: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "vault_items")
+data class VaultEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    @ColumnInfo(name = "original_name")
+    val originalName: String,
+    @ColumnInfo(name = "mime_type")
+    val mimeType: String,
+    @ColumnInfo(name = "is_video")
+    val isVideo: Boolean,
+    @ColumnInfo(name = "file_path")
+    val filePath: String,
+    @ColumnInfo(name = "size_bytes")
+    val sizeBytes: Long,
+    @ColumnInfo(name = "added_at_ms")
+    val addedAtMs: Long = System.currentTimeMillis()
+)

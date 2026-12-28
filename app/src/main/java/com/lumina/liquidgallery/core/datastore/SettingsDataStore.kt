@@ -13,6 +13,7 @@ import com.lumina.liquidgallery.core.common.GraphicsMode
 import com.lumina.liquidgallery.core.common.SortBy
 import com.lumina.liquidgallery.core.common.SortOrder
 import com.lumina.liquidgallery.core.common.ThemeMode
+import com.lumina.liquidgallery.core.common.UiStyle
 import com.lumina.liquidgallery.core.common.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,7 @@ class SettingsDataStore(private val context: Context) {
     private object Keys {
         val GRAPHICS_MODE = stringPreferencesKey("graphics_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val UI_STYLE = stringPreferencesKey("ui_style")
         val SORT_BY = stringPreferencesKey("sort_by")
         val SORT_ORDER = stringPreferencesKey("sort_order")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
@@ -43,6 +45,9 @@ class SettingsDataStore(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { ThemeMode.valueOf(it) }.getOrNull()
             } ?: ThemeMode.DARK,
+            uiStyle = prefs[Keys.UI_STYLE]?.let {
+                runCatching { UiStyle.valueOf(it) }.getOrNull()
+            } ?: UiStyle.LIQUID_GLASS,
             sortBy = prefs[Keys.SORT_BY]?.let {
                 runCatching { SortBy.valueOf(it) }.getOrNull()
             } ?: SortBy.DATE,
@@ -64,6 +69,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setUiStyle(style: UiStyle) {
+        context.settingsDataStore.edit { it[Keys.UI_STYLE] = style.name }
     }
 
     suspend fun setSort(sortBy: SortBy, sortOrder: SortOrder) {

@@ -90,10 +90,28 @@ enum class ThemeMode(val label: String) {
     LIGHT("Crystal Light")
 }
 
+enum class UiStyle(val label: String) {
+    LIQUID_GLASS("Liquid Glass"),
+    MATERIAL_EXPRESSIVE("Material Expressive"),
+    MINIMALISTIC("Minimalistic")
+}
+
+@Immutable
+data class VaultItem(
+    val id: Long,
+    val originalName: String,
+    val mimeType: String,
+    val isVideo: Boolean,
+    val filePath: String,
+    val sizeBytes: Long,
+    val addedAtMs: Long
+)
+
 @Immutable
 data class UserSettings(
     val graphicsMode: GraphicsMode = GraphicsMode.AUTO,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val uiStyle: UiStyle = UiStyle.LIQUID_GLASS,
     val sortBy: SortBy = SortBy.DATE,
     val sortOrder: SortOrder = SortOrder.DESCENDING,
     val gridColumns: Int = 3,

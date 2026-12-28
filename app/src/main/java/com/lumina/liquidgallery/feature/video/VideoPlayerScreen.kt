@@ -12,8 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +35,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +115,10 @@ fun VideoPlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
 
+    // Double-tap ±10s seek indicator state
+    var seekIndicatorDelta by remember { mutableIntStateOf(0) }
+    var seekIndicatorSeq by remember { mutableIntStateOf(0) }
+
     // Vertical slide gesture state (left = brightness, right = volume)
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
     var activeHud by remember { mutableStateOf(GestureHudType.NONE) }
@@ -132,7 +139,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Lifecycle-safe pause & resource release
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -162,7 +168,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Lightweight position polling only while playing
     LaunchedEffect(exoPlayer, isPlaying, isSeeking) {
         while (isPlaying && !isSeeking) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -171,11 +176,17 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Auto-hide controls after 3.5s while playing
     LaunchedEffect(controlsVisible, isPlaying, isSeeking, showSpeedMenu) {
         if (controlsVisible && isPlaying && !isSeeking && !showSpeedMenu) {
             delay(3500L)
             controlsVisible = false
+        }
+    }
+
+    LaunchedEffect(seekIndicatorSeq) {
+        if (seekIndicatorDelta != 0) {
+            delay(750L)
+            seekIndicatorDelta = 0
         }
     }
 
@@ -184,6 +195,35 @@ fun VideoPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onSizeChanged { playerSize = it }
+            .pointerInput(exoPlayer) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onDoubleTap = { offset ->
+                        val w = playerSize.width.coerceAtLeast(1)
+                        val dur = exoPlayer.duration.coerceAtLeast(0L)
+                        when {
+                            offset.x < w * 0.35f -> {
+                                val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                                exoPlayer.seekTo(target)
+                                positionMs = target
+                                seekIndicatorDelta = -10
+                                seekIndicatorSeq++
+                            }
+                            offset.x > w * 0.65f -> {
+                                val target = (exoPlayer.currentPosition + 10_000L)
+                                    .let { if (dur > 0L) it.coerceAtMost(dur) else it }
+                                exoPlayer.seekTo(target)
+                                positionMs = target
+                                seekIndicatorDelta = 10
+                                seekIndicatorSeq++
+                            }
+                            else -> {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            }
+                        }
+                    }
+                )
+            }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { startOffset ->
@@ -230,12 +270,6 @@ fun VideoPlayerScreen(
                     }
                 )
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                controlsVisible = !controlsVisible
-            }
     ) {
         AndroidView(
             factory = { ctx ->
@@ -252,7 +286,44 @@ fun VideoPlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Liquid Glass gesture HUD (Brightness on left, Volume on right)
+        // Double-tap ±10s seek feedback pill
+        AnimatedVisibility(
+            visible = seekIndicatorDelta != 0,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(
+                    if (seekIndicatorDelta < 0) Alignment.CenterStart else Alignment.CenterEnd
+                )
+                .padding(horizontal = 42.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .liquidGlassSurface(
+                        shape = RoundedCornerShape(28.dp),
+                        isDark = true,
+                        blurRadius = 20.dp,
+                        cornerRadiusDp = 28.dp
+                    )
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = if (seekIndicatorDelta < 0) Icons.Rounded.Replay10 else Icons.Rounded.Forward10,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
+                )
+                Text(
+                    text = if (seekIndicatorDelta < 0) "-10s" else "+10s",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        // Brightness / Volume slide HUD
         AnimatedVisibility(
             visible = activeHud != GestureHudType.NONE,
             enter = fadeIn(),
@@ -316,7 +387,7 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Top floating Liquid Glass bar
+        // Top floating bar
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -391,42 +462,67 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Center play/pause glass button
+        // Center transport controls (-10s, Play/Pause, +10s)
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .liquidGlassSurface(
-                        shape = CircleShape,
-                        isDark = true,
-                        blurRadius = 22.dp,
-                        cornerRadiusDp = 38.dp
-                    )
-                    .clip(CircleShape)
-                    .clickable {
-                        if (exoPlayer.isPlaying) {
-                            exoPlayer.pause()
-                        } else {
-                            exoPlayer.play()
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp)
+                GlassCircleControl(
+                    icon = Icons.Rounded.Replay10,
+                    contentDescription = "Back 10 seconds",
+                    onClick = {
+                        val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                        exoPlayer.seekTo(target)
+                        positionMs = target
+                        seekIndicatorDelta = -10
+                        seekIndicatorSeq++
+                    }
+                )
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .liquidGlassSurface(
+                            shape = CircleShape,
+                            isDark = true,
+                            blurRadius = 22.dp,
+                            cornerRadiusDp = 38.dp
+                        )
+                        .clip(CircleShape)
+                        .clickable {
+                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
+                GlassCircleControl(
+                    icon = Icons.Rounded.Forward10,
+                    contentDescription = "Forward 10 seconds",
+                    onClick = {
+                        val dur = exoPlayer.duration.coerceAtLeast(0L)
+                        val target = (exoPlayer.currentPosition + 10_000L)
+                            .let { if (dur > 0L) it.coerceAtMost(dur) else it }
+                        exoPlayer.seekTo(target)
+                        positionMs = target
+                        seekIndicatorDelta = 10
+                        seekIndicatorSeq++
+                    }
                 )
             }
         }
 
-        // Bottom Liquid Glass seek panel
+        // Bottom seek panel
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),

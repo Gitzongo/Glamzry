@@ -1,7 +1,7 @@
 package com.lumina.liquidgallery
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -43,15 +44,18 @@ import com.lumina.liquidgallery.core.glass.LocalGlassDarkTheme
 import com.lumina.liquidgallery.core.glass.LocalGlassTranslucency
 import com.lumina.liquidgallery.core.glass.LocalGraphicsProfile
 import com.lumina.liquidgallery.core.glass.LocalIconScale
+import com.lumina.liquidgallery.core.glass.LocalUiStyle
 import com.lumina.liquidgallery.core.media.MediaActions
 import com.lumina.liquidgallery.core.media.MediaPermissions
 import com.lumina.liquidgallery.core.ui.components.PermissionGateScreen
 import com.lumina.liquidgallery.core.ui.theme.LuminaTheme
 import com.lumina.liquidgallery.feature.albums.AlbumsScreen
+import com.lumina.liquidgallery.feature.editor.PhotoEditorScreen
 import com.lumina.liquidgallery.feature.favorites.FavoritesScreen
 import com.lumina.liquidgallery.feature.gallery.GalleryScreen
 import com.lumina.liquidgallery.feature.search.SearchScreen
 import com.lumina.liquidgallery.feature.settings.SettingsScreen
+import com.lumina.liquidgallery.feature.vault.VaultScreen
 import com.lumina.liquidgallery.feature.video.VideoPlayerScreen
 import com.lumina.liquidgallery.feature.viewer.PhotoViewerScreen
 import kotlinx.coroutines.launch
@@ -61,10 +65,12 @@ private sealed interface OverlayRoute {
     data class AlbumDetail(val album: AlbumItem) : OverlayRoute
     data class Viewer(val items: List<MediaItem>, val initialIndex: Int) : OverlayRoute
     data class VideoPlayer(val media: MediaItem) : OverlayRoute
+    data class PhotoEditor(val media: MediaItem) : OverlayRoute
+    data object Vault : OverlayRoute
     data object Settings : OverlayRoute
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -92,6 +98,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
     val searchQuickTag by viewModel.searchQuickTag.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val stats by viewModel.libraryStats.collectAsState()
+    val vaultItems by viewModel.vaultItems.collectAsState()
 
     var selectedTab by remember { mutableStateOf(GalleryTab.PHOTOS) }
     var overlayRoute by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
@@ -155,6 +162,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
             LocalGlassDarkTheme provides isDark,
             LocalGlassTranslucency provides settings.glassTranslucency,
             LocalIconScale provides settings.iconScale,
+            LocalUiStyle provides settings.uiStyle,
             // Default to null inside normal content so no child can recursively sample its ancestor LayerBackdrop
             LocalBackdrop provides null
         ) {
@@ -313,7 +321,27 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onShare = { MediaActions.shareMedia(context, listOf(it)) },
                                 onDelete = { requestDeleteItems(listOf(it)) },
-                                onPlayVideo = { overlayRoute = OverlayRoute.VideoPlayer(it) }
+                                onPlayVideo = { overlayRoute = OverlayRoute.VideoPlayer(it) },
+                                onEditPhoto = { overlayRoute = OverlayRoute.PhotoEditor(it) },
+                                onLockToVault = { media ->
+                                    scope.launch {
+                                        val copied = viewModel.copyToVault(media)
+                                        if (copied) {
+                                            Toast.makeText(
+                                                context,
+                                                "Copied to Private Vault — confirm removal from Gallery",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            requestDeleteItems(listOf(media))
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Could not move item to Vault",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
                             )
                         }
 
@@ -324,15 +352,37 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                             )
                         }
 
+                        is OverlayRoute.PhotoEditor -> {
+                            PhotoEditorScreen(
+                                media = route.media,
+                                onBack = { overlayRoute = OverlayRoute.None },
+                                onSaved = {
+                                    viewModel.reloadMedia()
+                                    overlayRoute = OverlayRoute.None
+                                }
+                            )
+                        }
+
+                        OverlayRoute.Vault -> {
+                            VaultScreen(
+                                items = vaultItems,
+                                onBack = { overlayRoute = OverlayRoute.None },
+                                onRestore = viewModel::restoreFromVault,
+                                onDeletePermanently = viewModel::deleteVaultItem
+                            )
+                        }
+
                         OverlayRoute.Settings -> {
                             SettingsScreen(
                                 settings = settings,
                                 activeProfile = activeProfile,
                                 capabilities = viewModel.renderingEngine.capabilities,
                                 stats = stats,
+                                vaultCount = vaultItems.size,
                                 onBack = { overlayRoute = OverlayRoute.None },
                                 onGraphicsModeChange = viewModel::setGraphicsMode,
                                 onThemeModeChange = viewModel::setThemeMode,
+                                onUiStyleChange = viewModel::setUiStyle,
                                 onFontScaleChange = viewModel::setFontScale,
                                 onIconScaleChange = viewModel::setIconScale,
                                 onGlassTranslucencyChange = viewModel::setGlassTranslucency,
@@ -344,6 +394,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                     selectedTab = GalleryTab.SEARCH
                                     overlayRoute = OverlayRoute.None
                                 },
+                                onOpenVault = { overlayRoute = OverlayRoute.Vault },
                                 modifier = Modifier.background(MaterialTheme.colorScheme.background)
                             )
                         }
