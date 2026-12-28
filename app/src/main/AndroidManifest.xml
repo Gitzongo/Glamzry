@@ -21,6 +21,18 @@
     <!-- Optional vibration for subtle glass haptics -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Android 11+ package visibility so Content Portal can list real installed share apps -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="video/*" />
+        </intent>
+    </queries>
+
     <application
         android:name=".LuminaGalleryApp"
         android:allowBackup="true"

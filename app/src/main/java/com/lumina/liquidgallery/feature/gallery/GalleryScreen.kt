@@ -9,6 +9,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,11 +62,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -79,6 +85,9 @@ import com.lumina.liquidgallery.core.common.TimelineEntry
 import com.lumina.liquidgallery.core.glass.liquidGlassSurface
 import com.lumina.liquidgallery.core.ui.components.EmptyStateView
 import com.lumina.liquidgallery.core.ui.components.GlassIconButton
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -103,6 +112,8 @@ fun GalleryScreen(
     onManagePermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    userName: String = "",
+    onOpenContentPortal: (MediaItem) -> Unit = {},
     onBackClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -184,6 +195,12 @@ fun GalleryScreen(
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }
                                     onToggleSelect(entry.media.id)
+                                },
+                                onPortalHold = {
+                                    if (hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    onOpenContentPortal(entry.media)
                                 }
                             )
                         }
@@ -209,25 +226,44 @@ fun GalleryScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             if (!isSelectionMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (userName.isNotBlank() && onBackClick == null) {
                         Text(
-                            text = title,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onBackground
+                            text = "Hi $userName",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 6.dp)
+                                .liquidGlassSurface(
+                                    shape = RoundedCornerShape(50),
+                                    cornerRadiusDp = 18.dp
+                                )
+                                .padding(horizontal = 14.dp, vertical = 5.dp)
                         )
-                        if (totalCount > 0) {
-                            Text(
-                                text = "$totalCount items",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            if (totalCount > 0) {
+                                Text(
+                                    text = "$totalCount items",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
@@ -284,6 +320,7 @@ fun GalleryScreen(
                                 onClick = onBackClick
                             )
                         }
+                    }
                     }
                 }
             } else {
@@ -378,12 +415,14 @@ private fun MediaGridTile(
     isSelectionMode: Boolean,
     showVideoDuration: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onPortalHold: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(6.dp)
 
-    // Sized thumbnail request to keep RAM and MediaTek GPU bandwidth low
+    // Sized thumbnail request to keep RAM and GPU bandwidth low
     val request = remember(media.contentUri) {
         ImageRequest.Builder(context)
             .data(media.contentUri)
@@ -404,10 +443,47 @@ private fun MediaGridTile(
                     Modifier
                 }
             )
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .pointerInput(media.id, isSelectionMode) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    var portalTriggered = false
+                    var selectTriggered = false
+                    val startMs = System.currentTimeMillis()
+                    val portalJob: Job = scope.launch {
+                        delay(1500L)
+                        if (!moved) {
+                            portalTriggered = true
+                            onPortalHold()
+                        }
+                    }
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val pan = event.calculatePan()
+                            if (kotlin.math.abs(pan.x) > 16f || kotlin.math.abs(pan.y) > 16f) {
+                                moved = true
+                                portalJob.cancel()
+                            }
+                            if (!moved && !selectTriggered && !portalTriggered &&
+                                System.currentTimeMillis() - startMs >= 500L && isSelectionMode
+                            ) {
+                                selectTriggered = true
+                            }
+                        } while (event.changes.any { it.pressed } && !portalTriggered)
+                    } finally {
+                        portalJob.cancel()
+                    }
+                    if (!moved && !portalTriggered) {
+                        val heldMs = System.currentTimeMillis() - startMs
+                        if (heldMs >= 450L) {
+                            onLongClick()
+                        } else {
+                            onClick()
+                        }
+                    }
+                }
+            }
     ) {
         AsyncImage(
             model = request,

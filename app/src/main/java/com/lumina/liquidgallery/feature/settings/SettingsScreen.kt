@@ -24,6 +24,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -60,6 +61,7 @@ fun SettingsScreen(
     onGraphicsModeChange: (GraphicsMode) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onUiStyleChange: (UiStyle) -> Unit,
+    onUserNameChange: (String) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onIconScaleChange: (Float) -> Unit,
     onGlassTranslucencyChange: (Float) -> Unit,
@@ -95,11 +97,32 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Glamzry · v1.1.0",
+                    text = "Glamzry · v1.2.0",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        // Personalization greeting card
+        SettingsCard(title = "Personalization") {
+            OutlinedTextField(
+                value = settings.userName,
+                onValueChange = onUserNameChange,
+                label = { Text("Your Name") },
+                placeholder = { Text("e.g. Alex") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = if (settings.userName.isNotBlank()) {
+                    "Preview: Hi ${settings.userName}"
+                } else {
+                    "Shows a personal \"Hi {Name}\" greeting at the top of Photos."
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         // Visual Style Switcher (Liquid Glass / Material Expressive / Minimalistic)

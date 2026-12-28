@@ -226,6 +226,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setUiStyle(style) }
     }
 
+    fun setUserName(name: String) {
+        viewModelScope.launch { settingsStore.setUserName(name) }
+    }
+
     suspend fun copyToVault(item: MediaItem): Boolean =
         VaultManager.copyIntoVault(app, app.database.galleryDao(), item)
 

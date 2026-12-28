@@ -196,7 +196,9 @@ fun PhotoViewerScreen(
                     if (slideshowActive) slideshowActive = false
                     controlsVisible = !controlsVisible
                 },
-                onPlayVideo = { onPlayVideo(media) }
+                onPlayVideo = { onPlayVideo(media) },
+                onSwipeDownExit = onBack,
+                onSwipeUpInfo = { showInfoDialog = true }
             )
         }
 
@@ -374,11 +376,14 @@ fun PhotoViewerScreen(
 private fun ZoomableMediaPage(
     media: MediaItem,
     onTap: () -> Unit,
-    onPlayVideo: () -> Unit
+    onPlayVideo: () -> Unit,
+    onSwipeDownExit: () -> Unit,
+    onSwipeUpInfo: () -> Unit
 ) {
     val context = LocalContext.current
     var scale by remember(media.id) { mutableFloatStateOf(1f) }
     var offset by remember(media.id) { mutableStateOf(Offset.Zero) }
+    var verticalDragY by remember(media.id) { mutableFloatStateOf(0f) }
 
     val request = remember(media.contentUri) {
         ImageRequest.Builder(context)
@@ -406,27 +411,50 @@ private fun ZoomableMediaPage(
             .pointerInput(media.id) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var verticalMode = false
                     do {
                         val event = awaitPointerEvent()
                         val pointerCount = event.changes.count { it.pressed }
                         val isZoomed = scale > 1.02f
                         if (pointerCount >= 2 || isZoomed) {
+                            verticalDragY = 0f
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
                             val newScale = (scale * zoomChange).coerceIn(1f, 5f)
                             if (pointerCount >= 2 || newScale > 1.02f || isZoomed) {
                                 scale = newScale
                                 offset = if (newScale > 1.02f) offset + panChange else Offset.Zero
-                                if (pointerCount >= 2 || isZoomed) {
-                                    event.changes.forEach { it.consume() }
-                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                        } else if (pointerCount == 1) {
+                            val pan = event.calculatePan()
+                            totalDx += pan.x
+                            totalDy += pan.y
+                            // Lock vertical gesture only when clearly vertical (lets HorizontalPager take horizontal swipes!)
+                            if (!verticalMode && kotlin.math.abs(totalDy) > 22f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.35f) {
+                                verticalMode = true
+                            }
+                            if (verticalMode) {
+                                verticalDragY = (verticalDragY + pan.y).coerceIn(-240f, 520f)
+                                event.changes.forEach { it.consume() }
                             }
                         }
                     } while (event.changes.any { it.pressed })
+
+                    if (verticalMode) {
+                        when {
+                            verticalDragY > 210f -> onSwipeDownExit()
+                            verticalDragY < -130f -> onSwipeUpInfo()
+                        }
+                        verticalDragY = 0f
+                    }
                 }
             },
         contentAlignment = Alignment.Center
     ) {
+        val dismissProgress = (verticalDragY / 600f).coerceIn(0f, 0.35f)
         AsyncImage(
             model = request,
             contentDescription = media.displayName,
@@ -434,10 +462,11 @@ private fun ZoomableMediaPage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale * (1f - dismissProgress)
+                    scaleY = scale * (1f - dismissProgress)
                     translationX = offset.x
-                    translationY = offset.y
+                    translationY = offset.y + verticalDragY
+                    alpha = (1f - dismissProgress * 1.2f).coerceIn(0.45f, 1f)
                 }
         )
 

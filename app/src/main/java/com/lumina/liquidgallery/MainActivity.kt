@@ -47,6 +47,7 @@ import com.lumina.liquidgallery.core.glass.LocalIconScale
 import com.lumina.liquidgallery.core.glass.LocalUiStyle
 import com.lumina.liquidgallery.core.media.MediaActions
 import com.lumina.liquidgallery.core.media.MediaPermissions
+import com.lumina.liquidgallery.core.ui.components.ContentPortalOverlay
 import com.lumina.liquidgallery.core.ui.components.PermissionGateScreen
 import com.lumina.liquidgallery.core.ui.theme.LuminaTheme
 import com.lumina.liquidgallery.feature.albums.AlbumsScreen
@@ -102,6 +103,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
 
     var selectedTab by remember { mutableStateOf(GalleryTab.PHOTOS) }
     var overlayRoute by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
+    var portalMedia by remember { mutableStateOf<MediaItem?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -136,9 +138,10 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    // Predictive back handling across overlays & multi-select
-    BackHandler(enabled = overlayRoute != OverlayRoute.None || selectedIds.isNotEmpty()) {
+    // Predictive back handling across portal, overlays & multi-select
+    BackHandler(enabled = portalMedia != null || overlayRoute != OverlayRoute.None || selectedIds.isNotEmpty()) {
         when {
+            portalMedia != null -> portalMedia = null
             selectedIds.isNotEmpty() -> viewModel.clearSelection()
             overlayRoute is OverlayRoute.VideoPlayer -> overlayRoute = OverlayRoute.None
             else -> overlayRoute = OverlayRoute.None
@@ -220,6 +223,11 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                         permissionLauncher.launch(MediaPermissions.requiredPermissions())
                                     },
                                     onOpenSettings = { overlayRoute = OverlayRoute.Settings },
+                                    userName = settings.userName,
+                                    onOpenContentPortal = { media ->
+                                        viewModel.clearSelection()
+                                        portalMedia = media
+                                    },
                                     onBackClick = { overlayRoute = OverlayRoute.None }
                                 )
                             }
@@ -253,7 +261,12 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                             onManagePermissions = {
                                                 permissionLauncher.launch(MediaPermissions.requiredPermissions())
                                             },
-                                            onOpenSettings = { overlayRoute = OverlayRoute.Settings }
+                                            onOpenSettings = { overlayRoute = OverlayRoute.Settings },
+                                            userName = settings.userName,
+                                            onOpenContentPortal = { media ->
+                                                viewModel.clearSelection()
+                                                portalMedia = media
+                                            }
                                         )
 
                                         GalleryTab.ALBUMS -> AlbumsScreen(
@@ -383,6 +396,7 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                 onGraphicsModeChange = viewModel::setGraphicsMode,
                                 onThemeModeChange = viewModel::setThemeMode,
                                 onUiStyleChange = viewModel::setUiStyle,
+                                onUserNameChange = viewModel::setUserName,
                                 onFontScaleChange = viewModel::setFontScale,
                                 onIconScaleChange = viewModel::setIconScale,
                                 onGlassTranslucencyChange = viewModel::setGlassTranslucency,
@@ -400,6 +414,14 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                         }
 
                         else -> Unit
+                    }
+
+                    // 1.5s hold Radial Glass Content Portal overlay
+                    portalMedia?.let { media ->
+                        ContentPortalOverlay(
+                            media = media,
+                            onDismiss = { portalMedia = null }
+                        )
                     }
                 }
             }

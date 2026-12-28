@@ -119,7 +119,8 @@ data class UserSettings(
     val showVideoDuration: Boolean = true,
     val fontScale: Float = 1.0f,
     val iconScale: Float = 1.0f,
-    val glassTranslucency: Float = 0.55f
+    val glassTranslucency: Float = 0.55f,
+    val userName: String = ""
 )
 
 sealed interface TimelineEntry {

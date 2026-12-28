@@ -35,6 +35,7 @@ class SettingsDataStore(private val context: Context) {
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val ICON_SCALE = floatPreferencesKey("icon_scale")
         val GLASS_TRANSLUCENCY = floatPreferencesKey("glass_translucency")
+        val USER_NAME = stringPreferencesKey("user_name")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -59,7 +60,8 @@ class SettingsDataStore(private val context: Context) {
             showVideoDuration = prefs[Keys.SHOW_VIDEO_DURATION] ?: true,
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.8f, 1.4f),
             iconScale = (prefs[Keys.ICON_SCALE] ?: 1.0f).coerceIn(0.8f, 1.4f),
-            glassTranslucency = (prefs[Keys.GLASS_TRANSLUCENCY] ?: 0.55f).coerceIn(0.15f, 0.95f)
+            glassTranslucency = (prefs[Keys.GLASS_TRANSLUCENCY] ?: 0.55f).coerceIn(0.15f, 0.95f),
+            userName = prefs[Keys.USER_NAME].orEmpty()
         )
     }
 
@@ -104,5 +106,9 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setGlassTranslucency(value: Float) {
         context.settingsDataStore.edit { it[Keys.GLASS_TRANSLUCENCY] = value.coerceIn(0.15f, 0.95f) }
+    }
+
+    suspend fun setUserName(name: String) {
+        context.settingsDataStore.edit { it[Keys.USER_NAME] = name.trim().take(24) }
     }
 }
