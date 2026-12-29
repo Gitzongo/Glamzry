@@ -80,7 +80,8 @@ fun LiquidGlassNavBar(
     selectedTab: GalleryTab,
     onTabSelected: (GalleryTab) -> Unit,
     hapticsEnabled: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    externalProgress: Float? = null
 ) {
     val profile = LocalGraphicsProfile.current
     val isDark = LocalGlassDarkTheme.current
@@ -112,8 +113,8 @@ fun LiquidGlassNavBar(
         }
     }
 
-    LaunchedEffect(selectedIndex, isDragging) {
-        if (!isDragging) {
+    LaunchedEffect(selectedIndex, isDragging, externalProgress) {
+        if (!isDragging && externalProgress == null) {
             animatedIndex.animateTo(selectedIndex.toFloat(), bouncySpec)
         }
     }
@@ -195,7 +196,11 @@ fun LiquidGlassNavBar(
             val slotWidth = maxWidth / tabCount
             val slotWidthPx = totalWidthPx / tabCount
 
-            val currentPos = animatedIndex.value
+            val currentPos = if (!isDragging && externalProgress != null) {
+                externalProgress.coerceIn(0f, (tabs.size - 1).toFloat())
+            } else {
+                animatedIndex.value
+            }
             val hoverIndex = currentPos.roundToInt().coerceIn(0, tabs.lastIndex)
             val velocityStretch = (abs(animatedIndex.velocity) * 0.036f).coerceIn(0f, 0.24f)
             val dragStretch = if (isDragging) 0.10f else 0f

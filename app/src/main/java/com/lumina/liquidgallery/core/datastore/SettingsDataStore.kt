@@ -109,6 +109,6 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setUserName(name: String) {
-        context.settingsDataStore.edit { it[Keys.USER_NAME] = name.trim().take(24) }
+        context.settingsDataStore.edit { it[Keys.USER_NAME] = name.take(24) }
     }
 }

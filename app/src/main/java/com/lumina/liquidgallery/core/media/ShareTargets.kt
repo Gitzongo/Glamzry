@@ -35,12 +35,21 @@ object ShareTargets {
 
     suspend fun loadTargets(
         context: Context,
-        media: MediaItem,
-        maxCount: Int = 5
+        items: List<MediaItem>,
+        maxCount: Int = 24
     ): List<ShareTarget> = withContext(Dispatchers.IO) {
+        if (items.isEmpty()) return@withContext emptyList()
         val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = media.mimeType.ifBlank { if (media.isVideo) "video/*" else "image/*" }
+        val hasVideo = items.any { it.isVideo }
+        val hasImage = items.any { !it.isVideo }
+        val mime = when {
+            items.size == 1 -> items.first().mimeType.ifBlank { if (hasVideo) "video/*" else "image/*" }
+            hasVideo && hasImage -> "*/*"
+            hasVideo -> "video/*"
+            else -> "image/*"
+        }
+        val intent = Intent(if (items.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+            type = mime
         }
         val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
@@ -50,7 +59,7 @@ object ShareTargets {
         }
 
         val seenPackages = mutableSetOf<String>()
-        val targets = resolved
+        resolved
             .filter { info ->
                 val pkg = info.activityInfo.packageName
                 pkg != context.packageName && seenPackages.add(pkg)
@@ -68,21 +77,41 @@ object ShareTargets {
                     icon = info.loadIcon(pm)
                 )
             }
-        targets
     }
 
-    fun shareToTarget(context: Context, media: MediaItem, target: ShareTarget) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = media.mimeType.ifBlank { if (media.isVideo) "video/*" else "image/*" }
-            putExtra(Intent.EXTRA_STREAM, Uri.parse(media.contentUri))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            component = ComponentName(target.packageName, target.className)
+    fun shareItemsToTarget(context: Context, items: List<MediaItem>, target: ShareTarget) {
+        if (items.isEmpty()) return
+        val hasVideo = items.any { it.isVideo }
+        val hasImage = items.any { !it.isVideo }
+        val intent = if (items.size == 1) {
+            val media = items.first()
+            Intent(Intent.ACTION_SEND).apply {
+                type = media.mimeType.ifBlank { if (media.isVideo) "video/*" else "image/*" }
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(media.contentUri))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                component = ComponentName(target.packageName, target.className)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = when {
+                    hasVideo && hasImage -> "*/*"
+                    hasVideo -> "video/*"
+                    else -> "image/*"
+                }
+                putParcelableArrayListExtra(
+                    Intent.EXTRA_STREAM,
+                    ArrayList(items.map { Uri.parse(it.contentUri) })
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                component = ComponentName(target.packageName, target.className)
+            }
         }
         runCatching {
             context.startActivity(intent)
         }.onFailure {
-            MediaActions.shareMedia(context, listOf(media))
+            MediaActions.shareMedia(context, items)
         }
     }
 }

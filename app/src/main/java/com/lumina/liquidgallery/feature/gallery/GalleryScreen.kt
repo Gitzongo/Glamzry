@@ -12,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,7 @@ fun GalleryScreen(
     modifier: Modifier = Modifier,
     userName: String = "",
     onOpenContentPortal: (MediaItem) -> Unit = {},
+    onGridColumnsChange: (Int) -> Unit = {},
     onBackClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -121,7 +123,41 @@ fun GalleryScreen(
     val isSelectionMode = selectedIds.isNotEmpty()
     var showSortMenu by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(gridColumns, hapticsEnabled) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var accumZoom = 1f
+                    do {
+                        val event = awaitPointerEvent()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount >= 2) {
+                            val zoom = event.calculateZoom()
+                            accumZoom *= zoom
+                            when {
+                                accumZoom > 1.24f && gridColumns > 3 -> {
+                                    accumZoom = 1f
+                                    if (hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onGridColumnsChange((gridColumns - 1).coerceIn(3, 5))
+                                }
+                                accumZoom < 0.78f && gridColumns < 5 -> {
+                                    accumZoom = 1f
+                                    if (hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onGridColumnsChange((gridColumns + 1).coerceIn(3, 5))
+                                }
+                            }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+    ) {
         if (entries.isEmpty()) {
             EmptyStateView(
                 icon = Icons.Rounded.PhotoLibrary,
@@ -451,7 +487,7 @@ private fun MediaGridTile(
                     var selectTriggered = false
                     val startMs = System.currentTimeMillis()
                     val portalJob: Job = scope.launch {
-                        delay(1500L)
+                        delay(1000L)
                         if (!moved) {
                             portalTriggered = true
                             onPortalHold()

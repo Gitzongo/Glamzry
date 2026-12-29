@@ -8,15 +8,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,9 +103,19 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
     val stats by viewModel.libraryStats.collectAsState()
     val vaultItems by viewModel.vaultItems.collectAsState()
 
+    val tabs = GalleryTab.entries
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     var selectedTab by remember { mutableStateOf(GalleryTab.PHOTOS) }
     var overlayRoute by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
-    var portalMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var portalItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        val nextTab = tabs[pagerState.currentPage.coerceIn(0, tabs.lastIndex)]
+        if (nextTab != selectedTab) {
+            viewModel.clearSelection()
+            selectedTab = nextTab
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -139,9 +151,9 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
     }
 
     // Predictive back handling across portal, overlays & multi-select
-    BackHandler(enabled = portalMedia != null || overlayRoute != OverlayRoute.None || selectedIds.isNotEmpty()) {
+    BackHandler(enabled = portalItems.isNotEmpty() || overlayRoute != OverlayRoute.None || selectedIds.isNotEmpty()) {
         when {
-            portalMedia != null -> portalMedia = null
+            portalItems.isNotEmpty() -> portalItems = emptyList()
             selectedIds.isNotEmpty() -> viewModel.clearSelection()
             overlayRoute is OverlayRoute.VideoPlayer -> overlayRoute = OverlayRoute.None
             else -> overlayRoute = OverlayRoute.None
@@ -225,16 +237,24 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                     onOpenSettings = { overlayRoute = OverlayRoute.Settings },
                                     userName = settings.userName,
                                     onOpenContentPortal = { media ->
-                                        viewModel.clearSelection()
-                                        portalMedia = media
+                                        portalItems = if (selectedIds.contains(media.id) && selectedIds.size > 1) {
+                                            viewModel.selectedItems()
+                                        } else {
+                                            listOf(media)
+                                        }
                                     },
+                                    onGridColumnsChange = viewModel::setGridColumns,
                                     onBackClick = { overlayRoute = OverlayRoute.None }
                                 )
                             }
 
                             else -> {
-                                Crossfade(targetState = selectedTab, label = "tabSwitch") { tab ->
-                                    when (tab) {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    key = { tabs[it].name },
+                                    modifier = Modifier.fillMaxSize()
+                                ) { pageIndex ->
+                                    when (tabs[pageIndex]) {
                                         GalleryTab.PHOTOS -> GalleryScreen(
                                             title = "Photos",
                                             entries = entries,
@@ -264,9 +284,13 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                             onOpenSettings = { overlayRoute = OverlayRoute.Settings },
                                             userName = settings.userName,
                                             onOpenContentPortal = { media ->
-                                                viewModel.clearSelection()
-                                                portalMedia = media
-                                            }
+                                                portalItems = if (selectedIds.contains(media.id) && selectedIds.size > 1) {
+                                                    viewModel.selectedItems()
+                                                } else {
+                                                    listOf(media)
+                                                }
+                                            },
+                                            onGridColumnsChange = viewModel::setGridColumns
                                         )
 
                                         GalleryTab.ALBUMS -> AlbumsScreen(
@@ -305,15 +329,21 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                         }
                     }
 
-                    // Floating True Liquid Glass Bottom Navigation Bar (sibling outside layerBackdrop)
+                    // Floating True Liquid Glass Bottom Navigation Bar (synced with HorizontalPager swipe)
                     if (overlayRoute == OverlayRoute.None || overlayRoute is OverlayRoute.AlbumDetail) {
                         CompositionLocalProvider(LocalBackdrop provides backdrop) {
                             LiquidGlassNavBar(
                                 selectedTab = selectedTab,
+                                externalProgress = if (overlayRoute == OverlayRoute.None) {
+                                    pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                } else null,
                                 onTabSelected = { tab ->
                                     viewModel.clearSelection()
                                     overlayRoute = OverlayRoute.None
                                     selectedTab = tab
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(tab.ordinal)
+                                    }
                                 },
                                 hapticsEnabled = settings.hapticsEnabled,
                                 modifier = Modifier
@@ -416,11 +446,11 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                         else -> Unit
                     }
 
-                    // 1.5s hold Radial Glass Content Portal overlay
-                    portalMedia?.let { media ->
+                    // 1.0s hold Radial Glass Content Portal overlay (single or stacked multi-select)
+                    if (portalItems.isNotEmpty()) {
                         ContentPortalOverlay(
-                            media = media,
-                            onDismiss = { portalMedia = null }
+                            items = portalItems,
+                            onDismiss = { portalItems = emptyList() }
                         )
                     }
                 }

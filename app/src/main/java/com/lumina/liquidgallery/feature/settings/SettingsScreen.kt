@@ -97,26 +97,38 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Glamzry · v1.2.0",
+                    text = "Glamzry · v1.3.0",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Personalization greeting card
+        // Personalization greeting card (local synchronous buffer fixes reverse-typing cursor jump)
+        val nameDraftState = androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(settings.userName)
+        }
+        androidx.compose.runtime.LaunchedEffect(settings.userName) {
+            if (nameDraftState.value.isEmpty() && settings.userName.isNotEmpty()) {
+                nameDraftState.value = settings.userName
+            }
+        }
         SettingsCard(title = "Personalization") {
             OutlinedTextField(
-                value = settings.userName,
-                onValueChange = onUserNameChange,
+                value = nameDraftState.value,
+                onValueChange = { updated ->
+                    val clipped = updated.take(24)
+                    nameDraftState.value = clipped
+                    onUserNameChange(clipped)
+                },
                 label = { Text("Your Name") },
                 placeholder = { Text("e.g. Alex") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = if (settings.userName.isNotBlank()) {
-                    "Preview: Hi ${settings.userName}"
+                text = if (nameDraftState.value.trim().isNotEmpty()) {
+                    "Preview: Hi ${nameDraftState.value.trim()}"
                 } else {
                     "Shows a personal \"Hi {Name}\" greeting at the top of Photos."
                 },
