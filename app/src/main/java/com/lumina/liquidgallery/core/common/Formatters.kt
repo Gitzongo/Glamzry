@@ -19,6 +19,9 @@ object Formatters {
     private val monthYearFormat = ThreadLocal.withInitial {
         SimpleDateFormat("MMMM yyyy", Locale.getDefault())
     }
+    private val yearFormat = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy", Locale.getDefault())
+    }
 
     fun formatDuration(durationMs: Long): String {
         if (durationMs <= 0L) return "0:00"
@@ -62,6 +65,9 @@ object Formatters {
 
     fun formatMonthYear(timestampMs: Long): String =
         monthYearFormat.get()?.format(Date(timestampMs)).orEmpty()
+
+    fun formatYear(timestampMs: Long): String =
+        yearFormat.get()?.format(Date(timestampMs)).orEmpty()
 
     fun formatFullDate(timestampMs: Long): String =
         fullDateFormat.get()?.format(Date(timestampMs)).orEmpty()

@@ -172,15 +172,17 @@ fun ContentPortalOverlay(
                 )
             }
 
-            // Compute positions for all targets along scrollable arc (visible window ~110..250 deg)
+            // Compute positions for all targets along scrollable arc.
+            // App 0 starts at top (248°); sliding UP (dragAmount < 0) increases angleDeg
+            // so apps move UP along the arc and lower apps scroll into view naturally.
             val nodeSpacingDeg = 32.0
-            val startBaseDeg = 112.0
+            val startBaseDeg = 248.0
             val nodeRadiusPx = arcRadius * 0.87f
             val nodeSize = 60.dp
             val nodeHalfPx = with(density) { (nodeSize / 2).toPx() }
             val nodeCenters = remember(targets.size, scrollOffsetDeg, arcRadius, center) {
                 targets.mapIndexed { idx, _ ->
-                    val angleDeg = startBaseDeg + idx * nodeSpacingDeg - scrollOffsetDeg
+                    val angleDeg = startBaseDeg - idx * nodeSpacingDeg + scrollOffsetDeg
                     val rad = Math.toRadians(angleDeg)
                     val cx = center.x + (cos(rad) * nodeRadiusPx).toFloat()
                     val cy = center.y + (sin(rad) * nodeRadiusPx).toFloat()
@@ -188,7 +190,7 @@ fun ContentPortalOverlay(
                 }
             }
 
-            val moreAngleDeg = startBaseDeg + targets.size * nodeSpacingDeg - scrollOffsetDeg
+            val moreAngleDeg = startBaseDeg - targets.size * nodeSpacingDeg + scrollOffsetDeg
             val moreRad = Math.toRadians(moreAngleDeg.coerceIn(112.0, 248.0))
             val moreCenter = Offset(
                 x = center.x + (cos(moreRad) * nodeRadiusPx).toFloat(),

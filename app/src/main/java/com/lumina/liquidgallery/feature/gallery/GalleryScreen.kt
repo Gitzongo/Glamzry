@@ -1,6 +1,9 @@
 package com.lumina.liquidgallery.feature.gallery
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -8,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -60,8 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -78,6 +84,7 @@ import coil3.request.crossfade
 import coil3.size.Size
 import com.lumina.liquidgallery.R
 import com.lumina.liquidgallery.core.common.Formatters
+import com.lumina.liquidgallery.core.common.GroupMode
 import com.lumina.liquidgallery.core.common.MediaItem
 import com.lumina.liquidgallery.core.common.PermissionState
 import com.lumina.liquidgallery.core.common.SortBy
@@ -114,6 +121,8 @@ fun GalleryScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     userName: String = "",
+    groupMode: GroupMode = GroupMode.DAY,
+    onCycleGroupMode: () -> Unit = {},
     onOpenContentPortal: (MediaItem) -> Unit = {},
     onGridColumnsChange: (Int) -> Unit = {},
     onBackClick: (() -> Unit)? = null
@@ -209,7 +218,14 @@ fun GalleryScreen(
                         is TimelineEntry.Header -> {
                             DateGroupHeader(
                                 title = entry.title,
-                                subtitle = entry.subtitle
+                                subtitle = entry.subtitle,
+                                groupMode = groupMode,
+                                onClick = {
+                                    if (hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onCycleGroupMode()
+                                }
                             )
                         }
 
@@ -393,7 +409,24 @@ fun GalleryScreen(
         ) {
             Row(
                 modifier = Modifier
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(32.dp),
+                        ambientColor = Color(0xFF7CD4FD).copy(alpha = 0.45f),
+                        spotColor = Color(0xFF7CD4FD).copy(alpha = 0.65f)
+                    )
                     .liquidGlassSurface(shape = RoundedCornerShape(32.dp), cornerRadiusDp = 32.dp)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFF7CD4FD).copy(alpha = 0.65f),
+                                Color.White.copy(alpha = 0.55f),
+                                Color(0xFFD8B4FE).copy(alpha = 0.55f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(32.dp)
+                    )
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -421,20 +454,47 @@ fun GalleryScreen(
 }
 
 @Composable
-private fun DateGroupHeader(title: String, subtitle: String) {
+private fun DateGroupHeader(
+    title: String,
+    subtitle: String,
+    groupMode: GroupMode,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "${groupMode.label} ▾",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF7CD4FD),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF7CD4FD).copy(alpha = 0.14f))
+                    .border(
+                        width = 0.8.dp,
+                        color = Color(0xFF7CD4FD).copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(50)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
         Text(
             text = subtitle,
             style = MaterialTheme.typography.labelMedium,
@@ -457,6 +517,22 @@ private fun MediaGridTile(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(6.dp)
+    var isHolding by remember { mutableStateOf(false) }
+
+    val tileScale by animateFloatAsState(
+        targetValue = when {
+            isHolding -> 0.92f
+            isSelected -> 0.96f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tileScale"
+    )
+
+    val glowActive = isSelected || isHolding
 
     // Sized thumbnail request to keep RAM and GPU bandwidth low
     val request = remember(media.contentUri) {
@@ -470,18 +546,47 @@ private fun MediaGridTile(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
+            .graphicsLayer {
+                scaleX = tileScale
+                scaleY = tileScale
+            }
+            .then(
+                if (glowActive) {
+                    Modifier.shadow(
+                        elevation = if (isHolding) 14.dp else 8.dp,
+                        shape = shape,
+                        ambientColor = Color(0xFF7CD4FD).copy(alpha = 0.55f),
+                        spotColor = Color(0xFF7CD4FD).copy(alpha = 0.85f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(
-                if (isSelected) {
-                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier
+                when {
+                    isHolding -> Modifier.border(
+                        width = 2.5.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFF7CD4FD), Color.White, Color(0xFFD8B4FE))
+                        ),
+                        shape = shape
+                    )
+                    isSelected -> Modifier.border(
+                        width = 2.5.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFF7CD4FD), MaterialTheme.colorScheme.primary)
+                        ),
+                        shape = shape
+                    )
+                    else -> Modifier
                 }
             )
             .pointerInput(media.id, isSelectionMode) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    isHolding = true
                     var moved = false
                     var portalTriggered = false
                     var selectTriggered = false
@@ -490,6 +595,7 @@ private fun MediaGridTile(
                         delay(1000L)
                         if (!moved) {
                             portalTriggered = true
+                            isHolding = false
                             onPortalHold()
                         }
                     }
@@ -499,6 +605,7 @@ private fun MediaGridTile(
                             val pan = event.calculatePan()
                             if (kotlin.math.abs(pan.x) > 16f || kotlin.math.abs(pan.y) > 16f) {
                                 moved = true
+                                isHolding = false
                                 portalJob.cancel()
                             }
                             if (!moved && !selectTriggered && !portalTriggered &&
@@ -508,6 +615,7 @@ private fun MediaGridTile(
                             }
                         } while (event.changes.any { it.pressed } && !portalTriggered)
                     } finally {
+                        isHolding = false
                         portalJob.cancel()
                     }
                     if (!moved && !portalTriggered) {

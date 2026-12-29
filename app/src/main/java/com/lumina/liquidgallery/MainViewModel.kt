@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lumina.liquidgallery.core.common.AlbumItem
 import com.lumina.liquidgallery.core.common.Formatters
 import com.lumina.liquidgallery.core.common.GraphicsMode
+import com.lumina.liquidgallery.core.common.GroupMode
 import com.lumina.liquidgallery.core.common.MediaFilter
 import com.lumina.liquidgallery.core.common.MediaItem
 import com.lumina.liquidgallery.core.common.PermissionState
@@ -78,7 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settings
     ) { media, favIds, cfg ->
         val enriched = media.map { it.copy(isFavorite = favIds.contains(it.id)) }
-        buildTimelineEntries(enriched, cfg.sortBy)
+        buildTimelineEntries(enriched, cfg.sortBy, cfg.groupMode)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favorites: StateFlow<List<MediaItem>> = combine(
@@ -230,6 +231,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setUserName(name) }
     }
 
+    fun cycleGroupMode() {
+        val next = when (settings.value.groupMode) {
+            GroupMode.DAY -> GroupMode.MONTH
+            GroupMode.MONTH -> GroupMode.YEAR
+            GroupMode.YEAR -> GroupMode.DAY
+        }
+        viewModelScope.launch { settingsStore.setGroupMode(next) }
+    }
+
     suspend fun copyToVault(item: MediaItem): Boolean =
         VaultManager.copyIntoVault(app, app.database.galleryDao(), item)
 
@@ -271,24 +281,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setShowVideoDuration(show) }
     }
 
-    fun buildEntriesForList(items: List<MediaItem>, sortBy: SortBy): List<TimelineEntry> =
-        buildTimelineEntries(items, sortBy)
+    fun buildEntriesForList(
+        items: List<MediaItem>,
+        sortBy: SortBy,
+        groupMode: GroupMode = settings.value.groupMode
+    ): List<TimelineEntry> = buildTimelineEntries(items, sortBy, groupMode)
 
     private fun buildTimelineEntries(
         items: List<MediaItem>,
-        sortBy: SortBy
+        sortBy: SortBy,
+        groupMode: GroupMode
     ): List<TimelineEntry> {
         if (items.isEmpty()) return emptyList()
         if (sortBy == SortBy.NAME) {
             return items.map { TimelineEntry.Item(it) }
         }
-        val grouped = items.groupBy { Formatters.formatDateGroupHeader(it.effectiveTimestampMs) }
+        val grouped = items.groupBy { item ->
+            when (groupMode) {
+                GroupMode.DAY -> Formatters.formatDateGroupHeader(item.effectiveTimestampMs)
+                GroupMode.MONTH -> Formatters.formatMonthYear(item.effectiveTimestampMs)
+                GroupMode.YEAR -> Formatters.formatYear(item.effectiveTimestampMs)
+            }
+        }
         val entries = mutableListOf<TimelineEntry>()
         grouped.forEach { (header, groupItems) ->
             entries += TimelineEntry.Header(
                 title = header,
-                subtitle = "${groupItems.size} items",
-                stableKey = "header_$header"
+                subtitle = "${groupItems.size} items · ${groupMode.label}",
+                stableKey = "header_${groupMode.name}_$header"
             )
             groupItems.forEach { entries += TimelineEntry.Item(it) }
         }

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lumina.liquidgallery.core.common.GraphicsMode
+import com.lumina.liquidgallery.core.common.GroupMode
 import com.lumina.liquidgallery.core.common.SortBy
 import com.lumina.liquidgallery.core.common.SortOrder
 import com.lumina.liquidgallery.core.common.ThemeMode
@@ -27,6 +28,7 @@ class SettingsDataStore(private val context: Context) {
         val GRAPHICS_MODE = stringPreferencesKey("graphics_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val UI_STYLE = stringPreferencesKey("ui_style")
+        val GROUP_MODE = stringPreferencesKey("group_mode")
         val SORT_BY = stringPreferencesKey("sort_by")
         val SORT_ORDER = stringPreferencesKey("sort_order")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
@@ -49,6 +51,9 @@ class SettingsDataStore(private val context: Context) {
             uiStyle = prefs[Keys.UI_STYLE]?.let {
                 runCatching { UiStyle.valueOf(it) }.getOrNull()
             } ?: UiStyle.LIQUID_GLASS,
+            groupMode = prefs[Keys.GROUP_MODE]?.let {
+                runCatching { GroupMode.valueOf(it) }.getOrNull()
+            } ?: GroupMode.DAY,
             sortBy = prefs[Keys.SORT_BY]?.let {
                 runCatching { SortBy.valueOf(it) }.getOrNull()
             } ?: SortBy.DATE,
@@ -75,6 +80,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setUiStyle(style: UiStyle) {
         context.settingsDataStore.edit { it[Keys.UI_STYLE] = style.name }
+    }
+
+    suspend fun setGroupMode(mode: GroupMode) {
+        context.settingsDataStore.edit { it[Keys.GROUP_MODE] = mode.name }
     }
 
     suspend fun setSort(sortBy: SortBy, sortOrder: SortOrder) {

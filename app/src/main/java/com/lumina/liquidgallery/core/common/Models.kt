@@ -96,6 +96,12 @@ enum class UiStyle(val label: String) {
     MINIMALISTIC("Minimalistic")
 }
 
+enum class GroupMode(val label: String) {
+    DAY("Day"),
+    MONTH("Month"),
+    YEAR("Year")
+}
+
 @Immutable
 data class VaultItem(
     val id: Long,
@@ -112,6 +118,7 @@ data class UserSettings(
     val graphicsMode: GraphicsMode = GraphicsMode.AUTO,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val uiStyle: UiStyle = UiStyle.LIQUID_GLASS,
+    val groupMode: GroupMode = GroupMode.DAY,
     val sortBy: SortBy = SortBy.DATE,
     val sortOrder: SortOrder = SortOrder.DESCENDING,
     val gridColumns: Int = 3,

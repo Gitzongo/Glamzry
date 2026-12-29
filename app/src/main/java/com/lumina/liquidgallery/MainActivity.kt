@@ -8,6 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,7 +115,14 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     var selectedTab by remember { mutableStateOf(GalleryTab.PHOTOS) }
     var overlayRoute by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
+    var lastViewerRoute by remember { mutableStateOf<OverlayRoute.Viewer?>(null) }
     var portalItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+
+    LaunchedEffect(overlayRoute) {
+        if (overlayRoute is OverlayRoute.Viewer) {
+            lastViewerRoute = overlayRoute as OverlayRoute.Viewer
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         val nextTab = tabs[pagerState.currentPage.coerceIn(0, tabs.lastIndex)]
@@ -207,8 +222,8 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                 val albumMedia = remember(allMedia, route.album.id) {
                                     allMedia.filter { it.bucketId == route.album.id }
                                 }
-                                val albumEntries = remember(albumMedia, settings.sortBy) {
-                                    viewModel.buildEntriesForList(albumMedia, settings.sortBy)
+                                val albumEntries = remember(albumMedia, settings.sortBy, settings.groupMode) {
+                                    viewModel.buildEntriesForList(albumMedia, settings.sortBy, settings.groupMode)
                                 }
                                 GalleryScreen(
                                     title = route.album.name,
@@ -236,6 +251,8 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                     },
                                     onOpenSettings = { overlayRoute = OverlayRoute.Settings },
                                     userName = settings.userName,
+                                    groupMode = settings.groupMode,
+                                    onCycleGroupMode = viewModel::cycleGroupMode,
                                     onOpenContentPortal = { media ->
                                         portalItems = if (selectedIds.contains(media.id) && selectedIds.size > 1) {
                                             viewModel.selectedItems()
@@ -283,6 +300,8 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                             },
                                             onOpenSettings = { overlayRoute = OverlayRoute.Settings },
                                             userName = settings.userName,
+                                            groupMode = settings.groupMode,
+                                            onCycleGroupMode = viewModel::cycleGroupMode,
                                             onOpenContentPortal = { media ->
                                                 portalItems = if (selectedIds.contains(media.id) && selectedIds.size > 1) {
                                                     viewModel.selectedItems()
@@ -355,8 +374,26 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                     }
 
                     // Full-screen overlays
-                    when (val route = overlayRoute) {
-                        is OverlayRoute.Viewer -> {
+                    // Bouncy tactile open/close animation for PhotoViewer
+                    AnimatedVisibility(
+                        visible = overlayRoute is OverlayRoute.Viewer,
+                        enter = scaleIn(
+                            initialScale = 0.84f,
+                            animationSpec = spring(
+                                dampingRatio = 0.66f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) + fadeIn(animationSpec = tween(180)),
+                        exit = scaleOut(
+                            targetScale = 0.86f,
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ) + fadeOut(animationSpec = tween(150))
+                    ) {
+                        val route = (overlayRoute as? OverlayRoute.Viewer) ?: lastViewerRoute
+                        if (route != null) {
                             PhotoViewerScreen(
                                 items = route.items,
                                 initialIndex = route.initialIndex,
@@ -387,7 +424,9 @@ private fun LuminaGalleryRoot(viewModel: MainViewModel = viewModel()) {
                                 }
                             )
                         }
+                    }
 
+                    when (val route = overlayRoute) {
                         is OverlayRoute.VideoPlayer -> {
                             VideoPlayerScreen(
                                 media = route.media,
